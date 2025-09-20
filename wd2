@@ -1,0 +1,170 @@
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local RunService = game:GetService("RunService")
+local Camera = workspace.CurrentCamera
+local Mouse = LocalPlayer:GetMouse()
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "InjectedGui"
+gui.Parent = game.CoreGui
+gui.ResetOnSpawn = false
+
+-- Основной фрейм с тенями и скруглениями
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 400, 0, 130)
+mainFrame.Position = UDim2.new(0.5, 0, 1, -160)
+mainFrame.AnchorPoint = Vector2.new(0.5, 1)
+mainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+mainFrame.BackgroundTransparency = 0
+mainFrame.BorderSizePixel = 0
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = gui
+
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 12)
+uiCorner.Parent = mainFrame
+
+local uiStroke = Instance.new("UIStroke")
+uiStroke.Color = Color3.fromRGB(0, 170, 255)
+uiStroke.Thickness = 2
+uiStroke.Parent = mainFrame
+
+-- Тень под основным фреймом (для глубины)
+local shadow = Instance.new("ImageLabel")
+shadow.AnchorPoint = Vector2.new(0.5, 1)
+shadow.Position = UDim2.new(0.5, 0, 1, 10)
+shadow.Size = UDim2.new(0, 420, 0, 60)
+shadow.BackgroundTransparency = 1
+shadow.Image = "rbxassetid://1316045217" -- тень с размытием
+shadow.ImageColor3 = Color3.fromRGB(0, 0, 0)
+shadow.ImageTransparency = 0.7
+shadow.Parent = mainFrame
+
+-- Аватарка игрока
+local avatarImage = Instance.new("ImageLabel")
+avatarImage.Size = UDim2.new(0, 80, 0, 80)
+avatarImage.Position = UDim2.new(0, 15, 0, 25)
+avatarImage.BackgroundTransparency = 1
+avatarImage.ClipsDescendants = true
+avatarImage.Parent = mainFrame
+
+local avatarCorner = Instance.new("UICorner")
+avatarCorner.CornerRadius = UDim.new(1, 0)
+avatarCorner.Parent = avatarImage
+
+-- Ник игрока
+local playerName = Instance.new("TextLabel")
+playerName.Size = UDim2.new(0, 280, 0, 40)
+playerName.Position = UDim2.new(0, 110, 0, 20)
+playerName.BackgroundTransparency = 1
+playerName.TextColor3 = Color3.fromRGB(0, 170, 255)
+playerName.Font = Enum.Font.GothamBold
+playerName.TextSize = 32
+playerName.TextXAlignment = Enum.TextXAlignment.Left
+playerName.TextYAlignment = Enum.TextYAlignment.Top
+playerName.Parent = mainFrame
+
+-- Полоса здоровья (контейнер)
+local hpBarBackground = Instance.new("Frame")
+hpBarBackground.Size = UDim2.new(0, 280, 0, 25)
+hpBarBackground.Position = UDim2.new(0, 110, 0, 70)
+hpBarBackground.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+hpBarBackground.BorderSizePixel = 0
+hpBarBackground.ClipsDescendants = true
+hpBarBackground.Parent = mainFrame
+
+local hpBarCorner = Instance.new("UICorner")
+hpBarCorner.CornerRadius = UDim.new(0, 12)
+hpBarCorner.Parent = hpBarBackground
+
+-- Заполняющаяся полоса здоровья
+local hpBar = Instance.new("Frame")
+hpBar.Size = UDim2.new(1, 0, 1, 0)
+hpBar.BackgroundColor3 = Color3.fromRGB(0, 220, 0)
+hpBar.BorderSizePixel = 0
+hpBar.Parent = hpBarBackground
+
+local hpBarFillCorner = Instance.new("UICorner")
+hpBarFillCorner.CornerRadius = UDim.new(0, 12)
+hpBarFillCorner.Parent = hpBar
+
+-- Текст здоровья поверх полосы
+local hpText = Instance.new("TextLabel")
+hpText.Size = UDim2.new(1, 0, 1, 0)
+hpText.BackgroundTransparency = 1
+hpText.TextColor3 = Color3.fromRGB(20, 20, 20)
+hpText.Font = Enum.Font.GothamBold
+hpText.TextSize = 20
+hpText.TextStrokeColor3 = Color3.new(1, 1, 1)
+hpText.TextStrokeTransparency = 0.8
+hpText.TextScaled = true
+hpText.TextWrapped = true
+hpText.Parent = hpBarBackground
+
+-- Скрываем по умолчанию
+mainFrame.Visible = false
+
+-- Функции
+
+local function GetHumanoid(player)
+    if player.Character then
+        return player.Character:FindFirstChildOfClass("Humanoid")
+    end
+    return nil
+end
+
+local function UpdateInfo(player)
+    playerName.Text = player.Name
+    local thumbType = Enum.ThumbnailType.HeadShot
+    local thumbSize = Enum.ThumbnailSize.Size100x100
+    local content, _ = Players:GetUserThumbnailAsync(player.UserId, thumbType, thumbSize)
+    avatarImage.Image = content
+
+    local humanoid = GetHumanoid(player)
+    if humanoid then
+        local health = humanoid.Health
+        local maxHealth = humanoid.MaxHealth
+        local healthPercent = math.clamp(health / maxHealth, 0, 1)
+        hpBar:TweenSize(UDim2.new(healthPercent, 0, 1, 0), Enum.EasingDirection.Out, Enum.EasingStyle.Quad, 0.25, true)
+        hpText.Text = string.format("%d / %d HP", math.floor(health), math.floor(maxHealth))
+    else
+        hpBar.Size = UDim2.new(0, 0, 1, 0)
+        hpText.Text = "0 / 0 HP"
+    end
+end
+
+local currentPlayer = nil
+
+RunService.RenderStepped:Connect(function()
+    local mousePos = Vector2.new(Mouse.X, Mouse.Y)
+    local foundPlayer = nil
+    local minDistance = 60 -- радиус наведения
+
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local hrp = player.Character.HumanoidRootPart
+            local screenPos, onScreen = Camera:WorldToScreenPoint(hrp.Position)
+            if onScreen then
+                local screenVector = Vector2.new(screenPos.X, screenPos.Y)
+                local dist = (screenVector - mousePos).Magnitude
+                if dist < minDistance then
+                    minDistance = dist
+                    foundPlayer = player
+                end
+            end
+        end
+    end
+
+    if foundPlayer then
+        if currentPlayer ~= foundPlayer then
+            currentPlayer = foundPlayer
+            mainFrame.Visible = true
+            UpdateInfo(foundPlayer)
+        else
+            UpdateInfo(foundPlayer)
+        end
+    else
+        currentPlayer = nil
+        mainFrame.Visible = false
+    end
+end)
